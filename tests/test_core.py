@@ -24,5 +24,20 @@ class SafeTests(unittest.TestCase):
     def test_tensor_stats(self):
         self.assertEqual(tensor_stats("x", {"dtype":"F16","shape":[3],"offsets":[0,6]})["bytes"], 6)
 
+    def test_cli_tensor_offsets(self):
+        import contextlib, io, tempfile
+        from safetensors_lens.cli import main
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp, "model")
+            path.write_bytes(self.make_file())
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                main(["inspect", str(path), "--tensors"])
+            self.assertEqual(json.loads(out.getvalue())["tensors"][0]["offsets"], [0, 16])
+
+    def test_reject_non_object(self):
+        with self.assertRaises(ValueError):
+            inspect_bytes(struct.pack("<Q", 2) + b"[]")
+
 if __name__ == "__main__":
     unittest.main()
