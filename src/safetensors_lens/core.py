@@ -15,6 +15,8 @@ def parse_header(data):
         header = json.loads(data[8:8 + header_len].decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("invalid safetensors header JSON") from exc
+    if not isinstance(header, dict):
+        raise ValueError("safetensors header must be an object")
     return header, 8 + header_len
 
 
@@ -27,7 +29,7 @@ def tensor_stats(name, info):
     for dim in shape:
         count *= dim
     bytes_per = DTYPE_BYTES.get(dtype, 0)
-    return {"name": name, "dtype": dtype, "shape": shape, "parameters": count, "bytes": count * bytes_per, "offsets": info.get("offsets")}
+    return {"name": name, "dtype": dtype, "shape": shape, "parameters": count, "bytes": count * bytes_per, "offsets": info.get("data_offsets", info.get("offsets"))}
 
 
 def inspect_bytes(data):
@@ -53,9 +55,16 @@ def inspect_bytes(data):
 
 def inspect_file(path):
     with open(path, "rb") as handle:
-        report = inspect_bytes(handle.read())
+        size = os.fstat(handle.fileno()).st_size
+        prefix = handle.read(8)
+        if len(prefix) != 8:
+            raise ValueError("file is too short to be safetensors")
+        length = struct.unpack("<Q", prefix)[0]
+        if length > min(100_000_000, size - 8):
+            raise ValueError("invalid or oversized safetensors header")
+        report = inspect_bytes(prefix + handle.read(length))
     report["path"] = path
-    report["file_size"] = os.path.getsize(path)
+    report["file_size"] = size
     return report
 
 

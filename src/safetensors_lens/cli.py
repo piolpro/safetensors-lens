@@ -18,7 +18,7 @@ def main(argv=None):
     if args.json_out:
         open(args.json_out, "w", encoding="utf-8").write(text + "\n")
     if not args.json_out:
-        print(json.dumps(summarize(report), indent=2))
+        print(text if args.tensors else json.dumps(summarize(report), indent=2))
     return 0
 
 if __name__ == "__main__":
